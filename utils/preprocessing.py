@@ -1,6 +1,6 @@
 import cv2
 import numpy as np
-from data_loader import load_videos
+from utils.data_loader import load_videos
 
 def preprocess_frame(frame, max_width=None, normalize=False):
     #validation

@@ -49,26 +49,26 @@ def load_videos(source=0):
     finally:
         cap.release()
         
-##################TESTING###############################################
-images = load_images("data/raw_images/000001.jpg")
+# ##################TESTING###############################################
+# images = load_images("data/raw_images/000001.jpg")
 
 
-for _, image in images:
-    cv2.imshow("TESTT", image)
-    cv2.waitKey(0)
+# for _, image in images:
+#     cv2.imshow("TESTT", image)
+#     cv2.waitKey(0)
 
-cv2.destroyAllWindows()
+# cv2.destroyAllWindows()
         
 
-video = load_videos("data/raw_videos/6387-191695740.mp4")
+# video = load_videos("data/raw_videos/6387-191695740.mp4")
 
-try:
-    for frame in video:
-        cv2.imshow("Test", frame)
+# try:
+#     for frame in video:
+#         cv2.imshow("Test", frame)
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
-            break
+#         if cv2.waitKey(1) & 0xFF == ord("q"):
+#             break
 
-finally:
-    video.close()
-    cv2.destroyAllWindows()
+# finally:
+#     video.close()
+#     cv2.destroyAllWindows()
