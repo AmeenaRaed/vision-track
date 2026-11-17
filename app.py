@@ -3,16 +3,18 @@ import logging
 import math
 import tempfile
 import time
+import av
 import cv2
 import streamlit as st
 import torch
 from ultralytics import YOLO
 from pathlib import Path
-
+from fractions import Fraction
 
 PROJECT_DIR = Path(__file__).resolve().parent
 MODEL_PATH = PROJECT_DIR / "models" / "checkpoints" / "best.pt"
 SUPPORTED_VIDEO_TYPES = ["mp4", "mov", "avi", "mkv", "mpeg", "mpg", "webm"]
+OUTPUT_FORMAT_VERSION = "h264" #video compression standard
 
 
 def _configure_logging():
@@ -57,7 +59,8 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
         input_path.write_bytes(video_bytes)
 
         capture = cv2.VideoCapture(str(input_path))
-        writer = None
+        output_container = None
+        output_stream = None
         try:
             if not capture.isOpened():
                 raise ValueError("The uploaded file could not be opened as a video.")
@@ -71,14 +74,15 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
             if not math.isfinite(source_fps) or source_fps <= 0:
                 source_fps = 25.0
 
-            writer = cv2.VideoWriter(
-                str(output_path),
-                cv2.VideoWriter_fourcc(*"mp4v"),
-                source_fps,
-                (width, height),
+            output_container = av.open(str(output_path), mode="w", format="mp4")
+            output_stream = output_container.add_stream(
+                "libx264", #H.264 encoder
+                rate=Fraction(source_fps).limit_denominator(1000),
             )
-            if not writer.isOpened():
-                raise RuntimeError("Could not create the annotated output video.")
+            output_stream.width = width + width % 2
+            output_stream.height = height + height % 2
+            output_stream.pix_fmt = "yuv420p" #pixel format
+            output_stream.options = {"movflags": "faststart", "preset": "ultrafast"} # encoder opts
 
             frame_count = 0
             detection_count = 0
@@ -105,8 +109,24 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
                     annotated_frame = result.plot()
                     detection_count += len(result.boxes) if result.boxes is not None else 0
                 inference_seconds += time.perf_counter() - inference_started
+                
+                #dimension handling
+                if (annotated_frame.shape[1] != output_stream.width
+                    or annotated_frame.shape[0] != output_stream.height):
+                    annotated_frame = cv2.copyMakeBorder(
+                        annotated_frame,
+                        0,
+                        output_stream.height - annotated_frame.shape[0],
+                        0,
+                        output_stream.width - annotated_frame.shape[1],
+                        cv2.BORDER_CONSTANT,
+                        value=(0, 0, 0),
+                    )
+                #convert and encode frames
+                video_frame = av.VideoFrame.from_ndarray(annotated_frame, format="bgr24")
+                for packet in output_stream.encode(video_frame):
+                    output_container.mux(packet)
 
-                writer.write(annotated_frame)
                 frame_count += 1
                 if expected_frames > 0:
                     progress.progress(
@@ -118,8 +138,13 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
                 raise ValueError("No readable frames were found in the uploaded video.")
         finally:
             capture.release()
-            if writer is not None:
-                writer.release()
+            if output_container is not None:
+                try:
+                    if output_stream is not None:
+                        for packet in output_stream.encode():
+                            output_container.mux(packet)
+                finally:
+                    output_container.close()
 
         elapsed = max(time.perf_counter() - started_at, 1e-9)
         output_bytes = output_path.read_bytes()
@@ -218,7 +243,14 @@ def main():
 
     video_bytes = uploaded_file.getvalue()
     video_hash = hashlib.sha256(video_bytes).hexdigest()
-    settings_key = (video_hash, detection_enabled, tracking_enabled, confidence, device)
+    settings_key = (
+        OUTPUT_FORMAT_VERSION,
+        video_hash,
+        detection_enabled,
+        tracking_enabled,
+        confidence,
+        device,
+    )
     if st.button("Analyze video", type="primary"):
         if not video_bytes:
             st.error("The uploaded file is empty.")
