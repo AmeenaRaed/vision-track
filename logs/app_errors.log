@@ -1,0 +1,10 @@
+2026-11-18 16:07:02,806 ERROR Could not initialize live source Feed 1: /tmp/visiontrack-missing-input.mp4
+Traceback (most recent call last):
+  File "/home/ameena/projects/AI-Projects/vision-track/app.py", line 294, in render_live_streams
+    raise ValueError("Could not open this video source.")
+ValueError: Could not open this video source.
+2026-11-18 16:10:32,720 ERROR Could not initialize live source Feed 1: 0
+Traceback (most recent call last):
+  File "/home/ameena/projects/AI-Projects/vision-track/app.py", line 294, in render_live_streams
+    raise ValueError("Could not open this video source.")
+ValueError: Could not open this video source.

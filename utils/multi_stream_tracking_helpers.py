@@ -4,12 +4,13 @@ from utils.counting_logic import CountingLogic
 
 class person_detection: #For multistream
     
-    def __init__(self, line_x=None):
+    def __init__(self, line_x=None, roi=None):
         self.tracker = ByteTrackTracker(track_activation_threshold=0.25)
         self.unique_ids = set()
         self.box_annotator = sv.BoxAnnotator()
         self.label_annotator = sv.LabelAnnotator()
         self.line_x = line_x
+        self.roi = roi
         self.counter: CountingLogic | None = None
     
     def update(self, yolo_result, frame):
@@ -52,7 +53,7 @@ class person_detection: #For multistream
 
         if self.counter is None:
             height, width = frame.shape[:2]
-            self.counter = CountingLogic(width, height, line_x=self.line_x)
+            self.counter = CountingLogic(width, height, line_x=self.line_x, roi=self.roi)
         annotated_frame = self.counter.update(detections, annotated_frame)
 
         return annotated_frame, detections
