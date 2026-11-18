@@ -1,4 +1,3 @@
-import hashlib
 import logging
 import math
 import tempfile
@@ -10,6 +9,11 @@ import torch
 from ultralytics import YOLO
 from pathlib import Path
 from fractions import Fraction
+
+#Multistream TODO 
+# 1) parallel video processing rather than seq
+# 2) Adding more videos without needing to process prev videos again 
+# 3) Changing settings for one vid without resetting everything 
 
 PROJECT_DIR = Path(__file__).resolve().parent
 MODEL_PATH = PROJECT_DIR / "models" / "checkpoints" / "best.pt"
@@ -170,20 +174,12 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
 
 def render_sidebar():
     st.sidebar.subheader("Settings")
-    detection_enabled = st.sidebar.toggle("Person detection", value=True)
-    tracking_enabled = st.sidebar.toggle(
-        "Tracking and line counting",
-        value=True,
-        disabled=not detection_enabled,
-        help="Track people and count crossings of a center line.",
-    )
     confidence = st.sidebar.slider(
         "Detection confidence",
         min_value=0.05,
         max_value=0.95,
         value=0.25,
         step=0.05,
-        disabled=not detection_enabled,
     )
 
     devices = ["CPU"]
@@ -191,10 +187,10 @@ def render_sidebar():
         devices.insert(0, "CUDA")
     selected_device = st.sidebar.selectbox("Inference device", devices)
     device = "cuda:0" if selected_device == "CUDA" else "cpu"
-    return detection_enabled, tracking_enabled, confidence, device
+    return confidence, device
 
 
-def render_results(result, tracking_enabled):
+def render_results(result, tracking_enabled, download_file_name):
     st.subheader("Analysis results")
     if tracking_enabled:
         metrics = (
@@ -220,72 +216,158 @@ def render_results(result, tracking_enabled):
     st.download_button(
         "Download annotated video",
         data=result["video"],
-        file_name="visiontrack_result.mp4",
+        file_name=download_file_name,
         mime="video/mp4",
     )
 
-
+#Modify later
 def main():
     st.set_page_config(page_title="VisionTrack", layout="wide")
     st.title("VisionTrack")
-    st.caption("Upload a video to detect, track, and count people.")
+    st.caption("Upload multiple videos to analyze each stream independently.")
 
-    detection_enabled, tracking_enabled, confidence, device = render_sidebar()
-    uploaded_file = st.file_uploader(
-        "Upload a video",
+    confidence, device = render_sidebar()
+    uploaded_files = st.file_uploader(
+        "Upload videos",
         type=SUPPORTED_VIDEO_TYPES,
+        accept_multiple_files=True,
         help="Supported formats: MP4, MOV, AVI, MKV, MPEG, MPG, and WebM.",
     )
 
-    if uploaded_file is None:
-        st.info("Upload a video to get started.")
+    if not uploaded_files:
+        st.info("Upload one or more videos to get started.")
         return
 
-    video_bytes = uploaded_file.getvalue()
-    video_hash = hashlib.sha256(video_bytes).hexdigest()
-    settings_key = (
-        OUTPUT_FORMAT_VERSION,
-        video_hash,
-        detection_enabled,
-        tracking_enabled,
-        confidence,
-        device,
-    )
-    if st.button("Analyze video", type="primary"):
-        if not video_bytes:
-            st.error("The uploaded file is empty.")
-        elif not detection_enabled:
-            st.session_state["analysis_key"] = settings_key
-            st.session_state["analysis_result"] = {
-                "video": video_bytes,
-                "detection_disabled": True,
+    streams = []
+    for index, uploaded_file in enumerate(uploaded_files):
+        streams.append(
+            {
+                "index": index,
+                "name": uploaded_file.name,
+                "file": uploaded_file,
+                "file_id": uploaded_file.file_id,
             }
-        else:
-            progress = st.progress(0, text="Preparing video...")
+        )
+
+    stream_settings = []
+    tabs = st.tabs(
+        [f"Stream {stream['index'] + 1}: {stream['name']}" for stream in streams]
+    )
+    for stream, tab in zip(streams, tabs):
+        widget_prefix = f"stream_{stream['index']}_{stream['file_id']}"
+        with tab:
+            st.subheader(stream["name"])
+            detection_enabled = st.toggle(
+                "Person detection",
+                value=True,
+                key=f"{widget_prefix}_detection",
+            )
+            tracking_enabled = st.toggle(
+                "Tracking and line counting",
+                value=True,
+                disabled=not detection_enabled,
+                help="Track people and count crossings of a center line.",
+                key=f"{widget_prefix}_tracking",
+            )
+            signature = (
+                OUTPUT_FORMAT_VERSION,
+                stream["file_id"],
+                detection_enabled,
+                tracking_enabled,
+                confidence,
+                device,
+            )
+            stream_settings.append(
+                {
+                    **stream,
+                    "detection_enabled": detection_enabled,
+                    "tracking_enabled": tracking_enabled,
+                    "signature": signature,
+                }
+            )
+
+    analysis_key = tuple(item["signature"] for item in stream_settings)
+    if st.session_state.get("analysis_key") == analysis_key:
+        analysis_results = st.session_state.get("analysis_results", {})
+        for stream, tab, settings in zip(streams, tabs, stream_settings):
+            with tab:
+                result = analysis_results.get(settings["signature"])
+                if result is None:
+                    st.info("Click Analyze streams to process this video.")
+                elif "error" in result:
+                    st.error(result["error"])
+                elif result.get("detection_disabled"):
+                    st.info("Person detection is disabled. Previewing the uploaded video.")
+                    st.video(result["video"])
+                else:
+                    render_results(
+                        result,
+                        settings["tracking_enabled"],
+                        f"visiontrack_stream_{stream['index'] + 1}.mp4",)
+    else:
+        for tab in tabs:
+            with tab:
+                st.info("Choose each stream's settings, then click Analyze streams.")
+
+    if st.button("Analyze streams", type="primary"):
+        previous_results = st.session_state.get("analysis_results", {})
+        analysis_results = {}
+        pending_streams = [
+            item
+            for item in stream_settings
+            if item["signature"] not in previous_results
+            and item["detection_enabled"]
+            and item["file"].size
+        ]
+        model = None
+        if pending_streams:
             try:
                 model = load_model()
-                result = process_video(
-                    video_bytes,
-                    model,
-                    confidence,
-                    device,
-                    tracking_enabled,
-                    progress,
-                )
-                progress.progress(1.0, text="Analysis complete")
-                st.session_state["analysis_key"] = settings_key
-                st.session_state["analysis_result"] = result
             except Exception as error:
-                logger.exception("Could not analyze uploaded video %s", uploaded_file.name)
-                st.error(f"Could not analyze this video: {error}")
+                logger.exception("Could not load the VisionTrack model")
+                for stream in pending_streams:
+                    analysis_results[stream["signature"]] = {
+                        "error": f"Could not load the detection model: {error}"
+                    }
 
-    if st.session_state.get("analysis_key") == settings_key:
-        result = st.session_state["analysis_result"]
-        if result.get("detection_disabled"):
-            st.info("Person detection is disabled. Previewing the uploaded video.")
-            st.video(result["video"])
-        else:
-            render_results(result, tracking_enabled)
+        for stream in stream_settings:
+            signature = stream["signature"]
+            if signature in analysis_results:
+                continue
+            if signature in previous_results:
+                analysis_results[signature] = previous_results[signature]
+            elif not stream["file"].size:
+                analysis_results[signature] = {"error": "The uploaded file is empty."}
+            elif not stream["detection_enabled"]:
+                analysis_results[signature] = {
+                    "video": stream["file"].getvalue(),
+                    "detection_disabled": True,
+                }
+            elif model is not None:
+                progress = st.progress(0, text=f"Analyzing stream {stream['index'] + 1}")
+                try:
+                    analysis_results[signature] = process_video(
+                        stream["file"].getvalue(),
+                        model,
+                        confidence,
+                        device,
+                        stream["tracking_enabled"],
+                        progress,
+                    )
+                    progress.progress(1.0, text="Analysis complete")
+                except Exception as error:
+                    logger.exception(
+                        "Could not analyze uploaded video %s", stream["name"]
+                    )
+                    analysis_results[signature] = {"error": str(error)}
+            else:
+                analysis_results[signature] = {
+                    "error": "The detection model is unavailable."
+                }
+
+        st.session_state["analysis_key"] = analysis_key
+        st.session_state["analysis_results"] = analysis_results
+        st.rerun()
 
 
 if __name__ == "__main__":
