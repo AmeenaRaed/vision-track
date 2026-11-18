@@ -3,17 +3,22 @@ from pathlib import Path
 # from utils.data_loader import load_images
 # from utils.preprocessing import preprocess_frame
 import json
+from utils.config import load_config
 
 # class_id x_center y_center width height
 
+config = load_config()
 project_dir = Path(__file__).resolve().parent.parent
-
-data_yaml = project_dir / "data" / "person_detection" / "dataset.yaml"
+training = config["training"]
+data_yaml = project_dir / training["dataset"]
+checkpoint_path = project_dir / config["checkpoint"]
+metrics_path = project_dir / config["metrics_file"]
 
 if not data_yaml.is_file():
     raise FileNotFoundError(f"Dataset config not found: {data_yaml}")
 
-model = YOLO("yolov8n.pt")
+
+model = YOLO(training["pretrained_weights"])
 
 model.info()
 
@@ -26,9 +31,9 @@ model.info()
 
 results = model.train(
     data=str(data_yaml),
-    epochs=2,
-    imgsz=320,
-    batch=4,
+    epochs=training["epochs"],
+    imgsz=training["imgsz"],
+    batch=training["batch"],
     project=str(project_dir / "runs"),
     name="person_detection",
 )
@@ -42,7 +47,7 @@ results = model.train(
 # fps should be > 15, current 11 
 # latency? 
 
-best_model_path = (project_dir / "models" /"checkpoints"/"best.pt")
+best_model_path = (project_dir / checkpoint_path)
 best_model = YOLO(str(best_model_path))
 
 metrics = best_model.val(data=str(data_yaml))
@@ -56,9 +61,7 @@ f1_score = (
     else 0
 )
 
-report_path = project_dir / "reports" / "performance_metrics.json"
-
-report_path.parent.mkdir(parents=True, exist_ok=True)
+metrics_path.parent.mkdir(parents=True, exist_ok=True)
 
 performance_metrics = {}
 
@@ -68,5 +71,5 @@ performance_metrics.update({
     "f1_score": float(f1_score)
 })
 
-with open(report_path, "w") as file:
+with open(metrics_path, "w") as file:
     json.dump(performance_metrics, file, indent=4)

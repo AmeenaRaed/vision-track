@@ -10,9 +10,11 @@ from fractions import Fraction
 from pathlib import Path
 from threading import Lock
 from ultralytics import YOLO
+from utils.config import load_config
 
+config = load_config()
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-MODEL_PATH = PROJECT_DIR / "models" / "checkpoints" / "best.pt"
+MODEL_PATH = PROJECT_DIR / config["checkpoint"]
 MODEL_INFERENCE_LOCK = Lock()
 
 logger = logging.getLogger("visiontrack")

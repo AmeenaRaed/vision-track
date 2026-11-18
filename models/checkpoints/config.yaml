@@ -1,0 +1,17 @@
+model: yolov8n
+task: detect
+
+checkpoint: models/checkpoints/best.pt
+onnx_checkpoint: models/checkpoints/best_quantized.onnx
+
+classes:
+  0: person
+
+training:
+  pretrained_weights: yolov8n.pt
+  dataset: data/person_detection/dataset.yaml
+  epochs: 2
+  imgsz: 320
+  batch: 4
+
+metrics_file: reports/performance_metrics.json
