@@ -9,6 +9,7 @@ import torch
 from ultralytics import YOLO
 from pathlib import Path
 from fractions import Fraction
+import json
 
 #Multistream TODO 
 # 1) parallel video processing rather than seq
@@ -159,6 +160,22 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
     if tracker is not None and tracker.counter is not None:
         entered = tracker.counter.line_zone.in_count
         exited = tracker.counter.line_zone.out_count
+        
+    fps =  frame_count / elapsed
+    latency = inference_seconds * 1000 / frame_count
+    
+    report_path = PROJECT_DIR / "reports" / "performance_metrics.json"
+    
+    with open(report_path, "r") as file:
+        performance_metrics = json.load(file)
+    
+    performance_metrics.update({
+         "average_fps_per_stream": fps,
+         "average_latency_ms": latency
+    })
+    
+    with open(report_path, "w") as file:
+        json.dump(performance_metrics, file, indent=4)
 
     return {
         "video": output_bytes,
@@ -167,8 +184,8 @@ def process_video(video_bytes, model, confidence, device, tracking_enabled, prog
         "unique_people": len(tracker.unique_ids) if tracker is not None else None,
         "entered": entered,
         "exited": exited,
-        "fps": frame_count / elapsed,
-        "latency_ms": inference_seconds * 1000 / frame_count,
+        "fps": fps,
+        "latency_ms": latency,
     }
 
 

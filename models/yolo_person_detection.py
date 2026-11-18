@@ -1,7 +1,8 @@
 from ultralytics import YOLO
 from pathlib import Path
-from utils.data_loader import load_images
-from utils.preprocessing import preprocess_frame
+# from utils.data_loader import load_images
+# from utils.preprocessing import preprocess_frame
+import json
 
 # class_id x_center y_center width height
 
@@ -32,4 +33,40 @@ results = model.train(
     name="person_detection",
 )
 
+#Minimum passing thresholds: Precision ≥ 0.85 Recall ≥ 0.80 F1-score ≥ 0.85 Average FPS ≥ 15 (for 720p video)
+#I NEED GPU
+#"detection_precision": 0.5034227868569048, => >0.85
+# "detection_recall": 0.2163874286146515, => > 0.8
+# "f1_score": 0.3026752330338163 => >0.85
+#:D
+# fps should be > 15, current 11 
+# latency? 
 
+best_model_path = (project_dir / "models" /"checkpoints"/"best.pt")
+best_model = YOLO(str(best_model_path))
+
+metrics = best_model.val(data=str(data_yaml))
+
+precision = metrics.box.mp
+recall = metrics.box.mr
+
+f1_score = (
+    2 * precision * recall / (precision + recall)
+    if precision + recall > 0
+    else 0
+)
+
+report_path = project_dir / "reports" / "performance_metrics.json"
+
+report_path.parent.mkdir(parents=True, exist_ok=True)
+
+performance_metrics = {}
+
+performance_metrics.update({
+    "detection_precision": float(precision),
+    "detection_recall": float(recall),
+    "f1_score": float(f1_score)
+})
+
+with open(report_path, "w") as file:
+    json.dump(performance_metrics, file, indent=4)
