@@ -76,12 +76,27 @@ def yolo_labels(annotation_file, image_width, image_height):
     return labels
 
 
-def process_sequence(sequence_dir, output_dir, split, labeled=True):
+def select_dataset_images(images, split, train_frame_stride):
+    if train_frame_stride < 1:
+        raise ValueError("train_frame_stride must be at least 1")
+
+    if split == "train":
+        return images[::train_frame_stride]
+
+    return images
+
+
+def process_sequence(
+    sequence_dir, output_dir, split, labeled=True, train_frame_stride=1
+):
     width, height, fps = read_sequence_info(sequence_dir)
     images = sorted((sequence_dir / "img1").glob("*.jpg"))
 
     if not images:
         raise FileNotFoundError(f"No images found in {sequence_dir / 'img1'}")
+
+    dataset_images = select_dataset_images(images, split, train_frame_stride)
+    dataset_image_names = {image.name for image in dataset_images}
 
     scene = scene_id(sequence_dir)
     image_dir = output_dir / "images" / split
@@ -121,10 +136,14 @@ def process_sequence(sequence_dir, output_dir, split, labeled=True):
             if frame.shape[:2] != (height, width):
                 raise ValueError(f"Incorrect image dimensions: {image_path}")
 
-            # Copy the image into the dataset and add it to the video.
+            # Keep full-rate video output while sampling dataset images.
+            video.write(frame)
+
+            if image_path.name not in dataset_image_names:
+                continue
+
             name = f"{scene}_{image_path.name}"
             shutil.copy2(image_path, image_dir / name)
-            video.write(frame)
 
             # Test sequences have no labels.
             if labeled:
@@ -139,10 +158,13 @@ def process_sequence(sequence_dir, output_dir, split, labeled=True):
     finally:
         video.release()
 
-    print(f"{scene}: {split}, {len(images)} images")
+    print(
+        f"{scene}: {split}, {len(dataset_images)} dataset images "
+        f"({len(images)} video frames)"
+    )
     print(f"Created {video_path}")
 
-    return len(images)
+    return len(dataset_images)
 
 
 def write_dataset_yaml(output_dir):
@@ -170,11 +192,19 @@ def main():
     )
     parser.add_argument("--val-fraction", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--train-frame-stride",
+        type=int,
+        default=3,
+        help="Keep every Nth frame for training images; validation and test use all frames.",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
 
     if not 0 < args.val_fraction < 1:
         raise ValueError("--val-fraction must be between 0 and 1")
+    if args.train_frame_stride < 1:
+        raise ValueError("--train-frame-stride must be at least 1")
 
     source = args.source.resolve()
     output = args.output.resolve()
@@ -230,7 +260,12 @@ def main():
 
     for sequence in train_sequences:
         split = "val" if sequence in validation else "train"
-        total_labeled += process_sequence(sequence, output, split)
+        total_labeled += process_sequence(
+            sequence,
+            output,
+            split,
+            train_frame_stride=args.train_frame_stride,
+        )
 
     for sequence in test_sequences:
         total_test += process_sequence(
