@@ -1,0 +1,20 @@
+{
+    "train": {
+        "images": 4217,
+        "boxes": 32470,
+        "empty_images": 268,
+        "missing_labels": 0,
+        "orphan_labels": 0,
+        "unreadable_images": 0,
+        "problems": {}
+    },
+    "val": {
+        "images": 1905,
+        "boxes": 54238,
+        "empty_images": 32,
+        "missing_labels": 0,
+        "orphan_labels": 0,
+        "unreadable_images": 0,
+        "problems": {}
+    }
+}

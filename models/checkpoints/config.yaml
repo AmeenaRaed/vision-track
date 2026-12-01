@@ -1,17 +1,70 @@
-model: yolov8n
+model: yolo11s
 task: detect
 
 checkpoint: models/checkpoints/best.pt
 onnx_checkpoint: models/checkpoints/best_quantized.onnx
+pruned_checkpoint: models/checkpoints/best_pruned.pt
 
 classes:
   0: person
 
 training:
-  pretrained_weights: yolov8n.pt
-  dataset: data/person_detection/dataset.yaml
-  epochs: 2
-  imgsz: 320
+  pretrained_weights: yolo11s.pt
+  # MOT17 + COCO persons, built with utils/preprocess_mot17.py and utils/import_coco_persons.py
+  dataset: data/dataset_diverse.yaml
+  epochs: 100
+  imgsz: 832
   batch: 4
+  patience: 2
+  lr0: 0.0001
+  workers: 8 #subprocesses
+  cache: false
+  cos_lr: true #cosine learning rate scheduler.
+  close_mosaic: 10 #number of epochs to close mosaic augmentation before the end of training
+  project: runs
+  name: yolo11m_person_v2
+  exist_ok: true
+  plots: true
+  # Ultralytics augmentation settings that increase the diversity of the training images
+  augmentation:
+    hsv_h: 0.02
+    hsv_s: 0.7
+    hsv_v: 0.5
+    degrees: 5.0
+    translate: 0.1
+    scale: 0.6
+    shear: 2.0
+    perspective: 0.0005
+    fliplr: 0.5
+    mosaic: 1.0
+    mixup: 0.15
+    erasing: 0.3
+
+#settings for model evaluation and detection
+inference:
+  imgsz: 640
+  half: true #FP16
+  iou: 0.6 #Intersection over Union
+  max_det: 300
+  # detection threshold for each class id, adjustable in the app
+  class_conf:
+    0: 0.25
+
+tracking:
+  track_activation_threshold: 0.25
+  lost_track_buffer: 30
+  minimum_consecutive_frames: 2
+  minimum_iou_threshold: 0.1
+
+optimization:
+  prune_amount: 0.1
+  # largest accepted mAP50 drop (absolute) for a pruned or quantized model
+  max_map_drop: 0.03
+
+thresholds:
+  detection_precision: 0.85
+  detection_recall: 0.80
+  f1_score: 0.85
+  average_fps_per_stream: 15
 
 metrics_file: reports/performance_metrics.json

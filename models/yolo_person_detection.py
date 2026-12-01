@@ -1,9 +1,12 @@
+import torch
 from ultralytics import YOLO
 from pathlib import Path
 # from utils.data_loader import load_images
 # from utils.preprocessing import preprocess_frame
 import json
 from utils.config import load_config
+# import shutil
+
 
 # class_id x_center y_center width height
 
@@ -29,14 +32,28 @@ model.info()
 #     results = model.predict(image, classes=[0], verbose=False)
 #     results[0].show()
 
-results = model.train(
-    data=str(data_yaml),
-    epochs=training["epochs"],
-    imgsz=training["imgsz"],
-    batch=training["batch"],
-    project=str(project_dir / "runs"),
-    name="person_detection",
-)
+device = 0 if torch.cuda.is_available() else "cpu"
+
+# results = model.train(
+#     data=str(data_yaml),
+#     epochs=training["epochs"],
+#     imgsz=training["imgsz"],
+#     batch=training["batch"],
+#     patience=training["patience"],
+#     workers=training["workers"],
+#     cache=training["cache"],
+#     cos_lr=training["cos_lr"],
+#     close_mosaic=training["close_mosaic"],
+#     single_cls=True,
+#     device=device,
+#     amp=device != "cpu",
+#     project=str(project_dir / "runs"),
+#     name="person_detection",
+#     **training["augmentation"],
+# )
+
+# checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+# shutil.copy2(model.trainer.best, checkpoint_path)
 
 #Minimum passing thresholds: Precision ≥ 0.85 Recall ≥ 0.80 F1-score ≥ 0.85 Average FPS ≥ 15 (for 720p video)
 #I NEED GPU
@@ -50,7 +67,7 @@ results = model.train(
 best_model_path = (project_dir / checkpoint_path)
 best_model = YOLO(str(best_model_path))
 
-metrics = best_model.val(data=str(data_yaml))
+metrics = best_model.val(data=str(data_yaml), imgsz=training["imgsz"], device=device)
 
 precision = metrics.box.mp
 recall = metrics.box.mr
@@ -64,11 +81,16 @@ f1_score = (
 metrics_path.parent.mkdir(parents=True, exist_ok=True)
 
 performance_metrics = {}
+if metrics_path.is_file():
+    with open(metrics_path, "r") as file:
+        performance_metrics = json.load(file)
 
 performance_metrics.update({
     "detection_precision": float(precision),
     "detection_recall": float(recall),
-    "f1_score": float(f1_score)
+    "f1_score": float(f1_score),
+    "map50": float(metrics.box.map50),
+    "map50_95": float(metrics.box.map)
 })
 
 with open(metrics_path, "w") as file:

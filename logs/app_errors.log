@@ -8,3 +8,82 @@ Traceback (most recent call last):
   File "/home/ameena/projects/AI-Projects/vision-track/app.py", line 294, in render_live_streams
     raise ValueError("Could not open this video source.")
 ValueError: Could not open this video source.
+2026-11-29 12:57:52,964 ERROR Batched stream inference failed
+Traceback (most recent call last):
+  File "/home/ameena/projects/AI-Projects/vision-track/utils/video_streams.py", line 242, in process_videos
+    predictions = predict_frames(model, frames, thresholds, device, imgsz)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/utils/video_streams.py", line 89, in predict_frames
+    predictions = [model.predict(source=frame, **options)[0] for frame in frames]
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/model.py", line 552, in predict
+    self.predictor.setup_model(model=self.model, verbose=is_cli)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/utils/torch_utils.py", line 100, in disable
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/predictor.py", line 466, in setup_model
+    self.model = AutoBackend(
+                 ^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/utils/torch_utils.py", line 100, in disable
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/autobackend.py", line 251, in __init__
+    self.backend = self._BACKEND_MAP[format](model, **backend_kwargs)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/onnx.py", line 178, in __init__
+    super().__init__(weight, device, fp16)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/base.py", line 105, in __init__
+    self.load_model(weight)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/onnx.py", line 257, in load_model
+    self.session = onnxruntime.InferenceSession(weight, self.session_options, providers=providers)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 694, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 753, in _create_inference_session
+    sess = C.InferenceSession(session_options, self._model_path, True, self._read_config_from_model)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onnxruntime.capi.onnxruntime_pybind11_state.InvalidArgument: [ONNXRuntimeError] : 2 : INVALID_ARGUMENT : Load model from models/checkpoints/best_quantized.onnx failed:No graph was found in the protobuf.
+2026-11-29 12:57:53,036 ERROR Batched stream inference failed
+Traceback (most recent call last):
+  File "/home/ameena/projects/AI-Projects/vision-track/utils/video_streams.py", line 242, in process_videos
+    predictions = predict_frames(model, frames, thresholds, device, imgsz)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/utils/video_streams.py", line 89, in predict_frames
+    predictions = [model.predict(source=frame, **options)[0] for frame in frames]
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/model.py", line 568, in predict
+    return self.predictor.predict_cli(source=source) if is_cli else self.predictor(source=source, stream=stream)
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/predictor.py", line 267, in __call__
+    return list(self.stream_inference(source, model, *args, **kwargs))  # merge list of Results into one
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 71, in inference_mode
+    response = gen.send(None)
+               ^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/predictor.py", line 340, in stream_inference
+    self.setup_model(model)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/utils/torch_utils.py", line 100, in disable
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/engine/predictor.py", line 466, in setup_model
+    self.model = AutoBackend(
+                 ^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/utils/torch_utils.py", line 100, in disable
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/autobackend.py", line 251, in __init__
+    self.backend = self._BACKEND_MAP[format](model, **backend_kwargs)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/onnx.py", line 178, in __init__
+    super().__init__(weight, device, fp16)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/base.py", line 105, in __init__
+    self.load_model(weight)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/ultralytics/nn/backends/onnx.py", line 257, in load_model
+    self.session = onnxruntime.InferenceSession(weight, self.session_options, providers=providers)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 694, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+  File "/home/ameena/projects/AI-Projects/vision-track/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 753, in _create_inference_session
+    sess = C.InferenceSession(session_options, self._model_path, True, self._read_config_from_model)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onnxruntime.capi.onnxruntime_pybind11_state.InvalidArgument: [ONNXRuntimeError] : 2 : INVALID_ARGUMENT : Load model from models/checkpoints/best_quantized.onnx failed:No graph was found in the protobuf.

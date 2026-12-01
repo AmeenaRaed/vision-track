@@ -1,7 +1,9 @@
 {
-    "detection_precision": 0.5034227868569048,
-    "detection_recall": 0.2163874286146515,
-    "f1_score": 0.3026752330338163,
-    "average_fps_per_stream": 4.769120545613492,
-    "average_latency_ms": 24.805911568326774
+    "detection_precision": 0.8170140103157252,
+    "detection_recall": 0.6486780486006121,
+    "f1_score": 0.7231792662952765,
+    "average_fps_per_stream": 11.475810165076973,
+    "average_latency_ms": 63.38728560707286,
+    "map50": 0.7521783040959895,
+    "map50_95": 0.4564362649184684
 }

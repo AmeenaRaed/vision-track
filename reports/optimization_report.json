@@ -1,0 +1,27 @@
+{
+    "baseline": {
+        "precision": 0.8254315115882546,
+        "recall": 0.6074788061781442,
+        "map50": 0.7177701064918283,
+        "inference_ms": 91.95241526996445,
+        "size_mb": 18.27
+    },
+    "pruned": {
+        "precision": 0.832739516976909,
+        "recall": 0.6017884101730345,
+        "map50": 0.719165510074963,
+        "inference_ms": 87.60316127315794,
+        "size_mb": 18.3,
+        "pruned_layers": 63,
+        "amount": 0.1,
+        "saved": "models/checkpoints/best_pruned.pt"
+    },
+    "quantized_onnx": {
+        "precision": 0.8212262908359984,
+        "recall": 0.5900118505468073,
+        "map50": 0.7072377479503282,
+        "inference_ms": 58.638056656612505,
+        "size_mb": 11.95,
+        "saved": "models/checkpoints/best_quantized.onnx"
+    }
+}
