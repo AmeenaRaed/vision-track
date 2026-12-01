@@ -1,0 +1,31 @@
+{
+    "device": "cpu",
+    "model": "best.pt",
+    "imgsz": 640,
+    "resolutions": {
+        "480p": {
+            "width": 854,
+            "height": 480,
+            "streams": 2,
+            "frames_per_stream": 100,
+            "fps_per_stream": 1.6103320991548684,
+            "latency_ms": 291.66052037002373
+        },
+        "720p": {
+            "width": 1280,
+            "height": 720,
+            "streams": 2,
+            "frames_per_stream": 100,
+            "fps_per_stream": 1.7202381761715788,
+            "latency_ms": 265.8855181300214
+        },
+        "1080p": {
+            "width": 1920,
+            "height": 1080,
+            "streams": 2,
+            "frames_per_stream": 100,
+            "fps_per_stream": 1.5429679870385749,
+            "latency_ms": 287.6176436999958
+        }
+    }
+}

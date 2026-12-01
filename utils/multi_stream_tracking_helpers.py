@@ -1,11 +1,16 @@
 import supervision as sv
 from trackers import ByteTrackTracker
+from utils.config import load_config
 from utils.counting_logic import CountingLogic
+
+TRACKING_DEFAULTS = load_config()["tracking"]
 
 class person_detection: #For multistream
     
-    def __init__(self, line_x=None, roi=None):
-        self.tracker = ByteTrackTracker(track_activation_threshold=0.25)
+    def __init__(self, line_x=None, roi=None, frame_rate=30.0, **tracking_params):
+        self.tracker = ByteTrackTracker(
+            frame_rate=frame_rate, **{**TRACKING_DEFAULTS, **tracking_params}
+        )
         self.unique_ids = set()
         self.box_annotator = sv.BoxAnnotator()
         self.label_annotator = sv.LabelAnnotator()

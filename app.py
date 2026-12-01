@@ -1,29 +1,129 @@
 import logging
+from pathlib import Path
 import streamlit as st
 import torch
-from utils.video_streams import load_model, process_videos
+from utils.check_metrics import check_metrics, load_metrics
+from utils.config import load_config
+from utils.video_streams import load_model, process_videos, available_models
 
 
 SUPPORTED_VIDEO_TYPES = ["mp4", "mov", "avi", "mkv", "mpeg", "mpg", "webm"]
 OUTPUT_FORMAT_VERSION = "h264" #video compression standard
 logger = logging.getLogger("visiontrack")
+config = load_config()
+PROJECT_DIR = Path(__file__).resolve().parent
+IMAGE_SIZES = [320, 480, 640, 960]
 
 
 def render_sidebar():
     st.sidebar.subheader("Settings")
-    confidence = st.sidebar.slider(
-        "Detection confidence",
-        min_value=0.05,
-        max_value=0.95,
-        value=0.25,
-        step=0.05,
-    )
+    #threshold for each class
+    confidence = {}
+    for class_id, name in config["classes"].items():
+        confidence[class_id] = st.sidebar.slider(
+            f"Detection confidence ({name})",
+            min_value=0.05,
+            max_value=0.95,
+            value=float(config["inference"]["class_conf"].get(class_id, 0.25)),
+            step=0.05,
+        )
     devices = ["CPU"]
     if torch.cuda.is_available():
         devices.insert(0, "CUDA")
     selected_device = st.sidebar.selectbox("Inference device", devices)
     device = "cuda:0" if selected_device == "CUDA" else "cpu"
-    return confidence, device
+
+    models = available_models()
+    model_label = st.sidebar.selectbox(
+        "Model",
+        list(models),
+        help="Pruned and quantized models are created with utils/optimize_model.py.",
+    )
+    default_size = config["inference"]["imgsz"]
+    imgsz = st.sidebar.select_slider(
+        "Inference image size",
+        options=IMAGE_SIZES,
+        value=default_size if default_size in IMAGE_SIZES else 640,
+        help="Smaller sizes are faster, larger sizes find smaller people.",
+    )
+
+    st.sidebar.subheader("Tracking")
+    defaults = config["tracking"]
+    tracking_params = {
+        "track_activation_threshold": st.sidebar.slider(
+            "Track activation threshold",
+            min_value=0.05,
+            max_value=0.95,
+            value=float(defaults["track_activation_threshold"]),
+            step=0.05,
+            help="Minimum detection confidence that can start a new track.",
+        ),
+        "lost_track_buffer": st.sidebar.slider(
+            "Lost track buffer (frames)",
+            min_value=5,
+            max_value=150,
+            value=int(defaults["lost_track_buffer"]),
+            step=5,
+            help="How long a track is kept alive without a matching detection.",
+        ),
+        "minimum_consecutive_frames": st.sidebar.slider(
+            "Minimum consecutive frames",
+            min_value=1,
+            max_value=10,
+            value=int(defaults["minimum_consecutive_frames"]),
+            help="Detections needed before a track gets an ID.",
+        ),
+        "minimum_iou_threshold": st.sidebar.slider(
+            "Minimum matching IoU",
+            min_value=0.05,
+            max_value=0.9,
+            value=float(defaults["minimum_iou_threshold"]),
+            step=0.05,
+            help="Minimum box overlap to match a detection to a track.",
+        ),
+    }
+    return {
+        "confidence": confidence,
+        "device": device,
+        "model_path": models[model_label],
+        "imgsz": imgsz,
+        "tracking_params": tracking_params,
+        "signature": (
+            tuple(sorted(confidence.items())),
+            device,
+            str(models[model_label]),
+            imgsz,
+            tuple(sorted(tracking_params.items())),
+        ),
+    }
+
+
+def render_metrics_dashboard():
+    metrics = load_metrics(PROJECT_DIR / config["metrics_file"])
+    checks = {item["metric"]: item for item in check_metrics(metrics, config["thresholds"])}
+
+    def show(column, label, key, scale=1.0, unit="", digits=2):
+        check = checks[key]
+        if not check["present"]:
+            column.metric(label, "n/a")
+            return
+        value = check["value"] * scale
+        delta = None
+        if check["minimum"] is not None:
+            delta = f'{(check["value"] - check["minimum"]) * scale:+.{digits}f}{unit} vs minimum'
+        column.metric(label, f"{value:.{digits}f}{unit}", delta=delta)
+
+    with st.expander("Performance metrics", expanded=True):
+        st.caption("Detection quality on the validation set")
+        columns = st.columns(3)
+        show(columns[0], "Precision", "detection_precision")
+        show(columns[1], "Recall", "detection_recall")
+        show(columns[2], "F1-score", "f1_score")
+
+        st.caption("Real-time processing (updated after every analysis)")
+        columns = st.columns(2)
+        show(columns[0], "Average FPS per stream", "average_fps_per_stream", digits=1)
+        show(columns[1], "Average latency", "average_latency_ms", unit=" ms", digits=1)
 
 
 def render_roi_controls(key, detection_enabled, tracking_enabled):
@@ -105,7 +205,7 @@ def render_results(result, tracking_enabled, download_file_name):
 
 
 #interface and settings
-def render_uploaded_videos(confidence, device):
+def render_uploaded_videos(options):
     #upload
     uploads = st.file_uploader(
         "Upload videos",
@@ -159,8 +259,7 @@ def render_uploaded_videos(confidence, device):
                         detection,
                         detection and tracking,
                         roi if detection and tracking else None,
-                        confidence,
-                        device,
+                        options["signature"],
                     ),
                 }
             )
@@ -207,7 +306,7 @@ def render_uploaded_videos(confidence, device):
     model = None
     if pending:
         try:
-            model = load_model()
+            model = load_model(options["model_path"])
         except Exception as error:
             logger.exception("Could not load the VisionTrack model")
             for item in pending:
@@ -217,16 +316,26 @@ def render_uploaded_videos(confidence, device):
                 
     #progress bar
     if model is not None:
-        progress_bars = {
-            item["signature"]: st.progress(
+        progress_bars = {}
+        live_metrics = {}
+        for item in pending:
+            progress_bars[item["signature"]] = st.progress(
                 0, text=f"Preparing stream {item['index'] + 1}"
             )
-            for item in pending
-        }
+            live_metrics[item["signature"]] = st.empty()
         
         #process vid
         results.update(
-            process_videos(pending, model, confidence, device, progress_bars)
+            process_videos(
+                pending,
+                model,
+                options["confidence"],
+                options["device"],
+                progress_bars,
+                imgsz=options["imgsz"],
+                tracking_params=options["tracking_params"],
+                live_metrics=live_metrics,
+            )
         )
         for progress in progress_bars.values():
             progress.progress(1.0, text="Stream processing complete")
@@ -260,8 +369,9 @@ def main():
     st.set_page_config(page_title="VisionTrack", layout="wide")
     st.title("VisionTrack")
     st.caption("Upload multiple videos to analyze as separate streams.")
-    confidence, device = render_sidebar()
-    render_uploaded_videos(confidence, device)
+    options = render_sidebar()
+    render_metrics_dashboard()
+    render_uploaded_videos(options)
 
 
 if __name__ == "__main__":

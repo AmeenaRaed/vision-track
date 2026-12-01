@@ -5,7 +5,9 @@ import tempfile
 import time
 import av
 import cv2
+import numpy as np
 import streamlit as st
+import torch
 from fractions import Fraction
 from pathlib import Path
 from threading import Lock
@@ -16,6 +18,9 @@ config = load_config()
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 MODEL_PATH = PROJECT_DIR / config["checkpoint"]
 MODEL_INFERENCE_LOCK = Lock()
+INFERENCE = config["inference"]
+CLASS_IDS = sorted(config["classes"])
+PROGRESS_UPDATE_INTERVAL = 5 #frames between Streamlit updates
 
 logger = logging.getLogger("visiontrack")
 logger.setLevel(logging.INFO)
@@ -30,11 +35,62 @@ if not logger.handlers:
     logger.addHandler(handler)
 
 
+def available_models():
+    models = {"PyTorch (best.pt)": MODEL_PATH}
+    optimized = {
+        "Pruned PyTorch (best_pruned.pt)": PROJECT_DIR / config["pruned_checkpoint"],
+        "Quantized ONNX (best_quantized.onnx)": PROJECT_DIR / config["onnx_checkpoint"],
+    }
+    models.update({label: path for label, path in optimized.items() if path.is_file() and path.stat().st_size > 0})
+    return models
+
+
 @st.cache_resource(show_spinner="Loading the VisionTrack model...")
-def load_model():
-    if not MODEL_PATH.is_file():
-        raise FileNotFoundError(f"YOLO checkpoint not found: {MODEL_PATH}")
-    return YOLO(str(MODEL_PATH))
+def load_model(model_path=MODEL_PATH):
+    model_path = Path(model_path)
+    if not model_path.is_file():
+        raise FileNotFoundError(f"YOLO checkpoint not found: {model_path}")
+    return YOLO(str(model_path), task="detect")
+
+
+def class_thresholds(confidence):
+    if isinstance(confidence, dict):
+        return {int(class_id): float(value) for class_id, value in confidence.items()}
+    return {class_id: float(confidence) for class_id in CLASS_IDS}
+
+
+#per-class detection thresholds: predict with the lowest one, then drop weaker detections of stricter classes
+def filter_class_confidence(prediction, thresholds):
+    boxes = prediction.boxes
+    if boxes is None or len(boxes) == 0:
+        return prediction
+    limits = np.array([thresholds[int(class_id)] for class_id in boxes.cls.cpu().numpy()])
+    return prediction[boxes.conf.cpu().numpy() >= limits]
+
+
+def predict_frames(model, frames, thresholds, device, imgsz=None):
+    use_cuda = str(device).startswith("cuda") and torch.cuda.is_available()
+    options = {
+        "classes": list(thresholds),
+        "conf": min(thresholds.values()),
+        "iou": INFERENCE["iou"],
+        "max_det": INFERENCE["max_det"],
+        "imgsz": imgsz or INFERENCE["imgsz"],
+        "device": device,
+        "verbose": False,
+    }
+    if INFERENCE["half"] and use_cuda:
+        options["quantize"] = 16 #FP16 on the GPU
+    #exported ONNX models have a fixed batch size of one
+    if isinstance(model.model, torch.nn.Module):
+        predictions = model.predict(source=frames, **options)
+    else:
+        options.pop("quantize", None)
+        predictions = [model.predict(source=frame, **options)[0] for frame in frames]
+
+    if len(set(thresholds.values())) > 1:
+        predictions = [filter_class_confidence(item, thresholds) for item in predictions]
+    return predictions
 
 
 def pixel_roi(roi_percent, width, height):
@@ -65,9 +121,31 @@ def _encode_frame(record, frame):
         record["output_container"].mux(packet)
 
 
-def process_videos(streams, model, confidence, device, progress_bars):
+def show_live_metrics(placeholder, record):
+    elapsed = max(time.perf_counter() - record["started_at"], 1e-9)
+    with placeholder.container():
+        columns = st.columns(3)
+        columns[0].metric("Live FPS", f'{record["frame_count"] / elapsed:.1f}')
+        columns[1].metric(
+            "Live latency",
+            f'{record["inference_seconds"] * 1000 / record["frame_count"]:.1f} ms',
+        )
+        columns[2].metric("Frames processed", record["frame_count"])
+
+
+def process_videos(
+    streams,
+    model,
+    confidence,
+    device,
+    progress_bars,
+    imgsz=None,
+    tracking_params=None,
+    live_metrics=None,):
     from utils.multi_stream_tracking_helpers import person_detection
 
+    thresholds = class_thresholds(confidence)
+    live_metrics = live_metrics or {}
     results = {}
     with tempfile.TemporaryDirectory(prefix="visiontrack_") as temp_dir:
         records = []
@@ -125,7 +203,9 @@ def process_videos(streams, model, confidence, device, progress_bars):
 
                 if stream["tracking_enabled"]:
                     roi = pixel_roi(stream["roi_percent"], width, height)
-                    record["tracker"] = person_detection(roi=roi)
+                    record["tracker"] = person_detection(
+                        roi=roi, frame_rate=source_fps, **(tracking_params or {})
+                    )
                 record["active"] = True
             except Exception as error:
                 logger.exception("Could not open stream %s", stream["name"])
@@ -158,13 +238,7 @@ def process_videos(streams, model, confidence, device, progress_bars):
                 #threading lock
                 inference_started = time.perf_counter()
                 with MODEL_INFERENCE_LOCK:
-                    predictions = model.predict(
-                        source=frames,
-                        classes=[0],
-                        conf=confidence,
-                        device=device,
-                        verbose=False,
-                    )
+                    predictions = predict_frames(model, frames, thresholds, device, imgsz)
                 batch_latency = time.perf_counter() - inference_started
                 if len(predictions) != len(frame_records):
                     raise RuntimeError("Model returned an unexpected number of results.")
@@ -184,6 +258,10 @@ def process_videos(streams, model, confidence, device, progress_bars):
                     _encode_frame(record, annotated_frame)
                     record["frame_count"] += 1
                     record["inference_seconds"] += per_frame_latency
+                    if record["frame_count"] % PROGRESS_UPDATE_INTERVAL:
+                        continue
+                    if record["signature"] in live_metrics:
+                        show_live_metrics(live_metrics[record["signature"]], record)
                     expected_frames = record["expected_frames"]
                     if expected_frames > 0:
                         progress_bars[record["signature"]].progress(
@@ -257,8 +335,10 @@ def process_videos(streams, model, confidence, device, progress_bars):
         ) / len(successful_results)
 
         report_path = PROJECT_DIR / "reports" / "performance_metrics.json"
-        with open(report_path, "r") as file:
-            performance_metrics = json.load(file)
+        performance_metrics = {}
+        if report_path.is_file():
+            with open(report_path, "r") as file:
+                performance_metrics = json.load(file)
 
         performance_metrics.update({
             "average_fps_per_stream": average_fps,

@@ -68,3 +68,4 @@ thresholds:
   average_fps_per_stream: 15
 
 metrics_file: reports/performance_metrics.json
+benchmark_file: reports/resolution_benchmark.json
