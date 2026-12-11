@@ -1,4 +1,4 @@
-model: yolo11s
+model: yolo26s
 task: detect
 
 checkpoint: models/checkpoints/best.pt
@@ -9,36 +9,41 @@ classes:
   0: person
 
 training:
-  pretrained_weights: yolo11s.pt
-  # MOT17 + COCO persons, built with utils/preprocess_mot17.py and utils/import_coco_persons.py
-  dataset: data/dataset_diverse.yaml
+  pretrained_weights: yolo26s.pt
+  dataset: data/people.ndjson
   epochs: 100
-  imgsz: 832
-  batch: 4
-  patience: 2
-  lr0: 0.0001
+  imgsz: 1280
+  batch: -1
+  patience: 30
+  lr0: 0.01
   workers: 8 #subprocesses
   cache: false
-  cos_lr: true #cosine learning rate scheduler.
+  cos_lr: false #cosine learning rate scheduler.
   close_mosaic: 10 #number of epochs to close mosaic augmentation before the end of training
   project: runs
-  name: yolo11m_person_v2
-  exist_ok: true
+  name: try1
+  exist_ok: false
   plots: true
   # Ultralytics augmentation settings that increase the diversity of the training images
   augmentation:
-    hsv_h: 0.02
+    hsv_h: 0.015
     hsv_s: 0.7
-    hsv_v: 0.5
-    degrees: 5.0
+    hsv_v: 0.4
+    degrees: 0
     translate: 0.1
-    scale: 0.6
-    shear: 2.0
-    perspective: 0.0005
+    scale: 0.5
+    shear: 0
+    perspective: 0
+    flipud: 0
     fliplr: 0.5
+    bgr: 0
     mosaic: 1.0
-    mixup: 0.15
-    erasing: 0.3
+    mixup: 0
+    cutmix: 0
+    copy_paste: 0
+    copy_paste_mode: flip
+    auto_augment: randaugment
+    erasing: 0.4
 
 #settings for model evaluation and detection
 inference:
