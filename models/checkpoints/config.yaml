@@ -10,7 +10,8 @@ classes:
 
 training:
   pretrained_weights: yolo26s.pt
-  dataset: data/people.ndjson
+  # dataset: data/people.ndjson #used it for training on cloud only
+  dataset: data/dataset_diverse.yaml
   epochs: 100
   imgsz: 1280
   batch: -1

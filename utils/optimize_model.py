@@ -18,8 +18,12 @@ from ultralytics import YOLO
 from ultralytics.data.augment import LetterBox
 from ultralytics.nn.modules import Detect
 
-from utils.config import load_config
-from utils.validate_dataset import image_directories
+if __package__:
+    from utils.config import load_config
+    from utils.validate_dataset import image_directories
+else:
+    from config import load_config
+    from validate_dataset import image_directories
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MODEL_NODE = re.compile(r"^/model\.(\d+)/")
@@ -141,7 +145,7 @@ def main():
     parser.add_argument("--dataset", type=Path, default=project_dir / config["training"]["dataset"])
     parser.add_argument("--imgsz", type=int, default=config["inference"]["imgsz"])
     parser.add_argument("--prune-amount", type=float, default=config["optimization"]["prune_amount"])
-    parser.add_argument("--val-images", type=int, default=300)
+    parser.add_argument("--val-images", type=int, default=None, help="Limit validation to this many seeded images instead of using the full validation split.")
     parser.add_argument("--calibration-images", type=int, default=100)
     parser.add_argument("--device", default="0" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--max-map-drop", type=float, default=config["optimization"]["max_map_drop"])
@@ -150,6 +154,8 @@ def main():
 
     if not 0 <= args.prune_amount < 1:
         raise ValueError("--prune-amount must be in [0, 1)")
+    if args.val_images is not None and args.val_images < 1:
+        raise ValueError("--val-images must be at least 1")
 
     checkpoint = project_dir / config["checkpoint"]
     pruned_path = project_dir / config["pruned_checkpoint"]

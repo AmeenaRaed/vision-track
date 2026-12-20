@@ -1,27 +1,27 @@
 {
     "baseline": {
-        "precision": 0.8254315115882546,
-        "recall": 0.6074788061781442,
-        "map50": 0.7177701064918283,
-        "inference_ms": 91.95241526996445,
-        "size_mb": 18.27
+        "precision": 0.9055583014450858,
+        "recall": 0.7790466951805635,
+        "map50": 0.8662714513484818,
+        "inference_ms": 138.44627044126526,
+        "size_mb": 19.45
     },
     "pruned": {
-        "precision": 0.832739516976909,
-        "recall": 0.6017884101730345,
-        "map50": 0.719165510074963,
-        "inference_ms": 87.60316127315794,
-        "size_mb": 18.3,
-        "pruned_layers": 63,
+        "precision": 0.9052360234888964,
+        "recall": 0.7757396710613342,
+        "map50": 0.8673815993767879,
+        "inference_ms": 119.10543491625674,
+        "size_mb": 19.49,
+        "pruned_layers": 78,
         "amount": 0.1,
         "saved": "models/checkpoints/best_pruned.pt"
     },
     "quantized_onnx": {
-        "precision": 0.8212262908359984,
-        "recall": 0.5900118505468073,
-        "map50": 0.7072377479503282,
-        "inference_ms": 58.638056656612505,
-        "size_mb": 11.95,
+        "precision": 0.9027753933606314,
+        "recall": 0.7476961065302703,
+        "map50": 0.8395770922047627,
+        "inference_ms": 68.18224203875332,
+        "size_mb": 11.09,
         "saved": "models/checkpoints/best_quantized.onnx"
     }
 }

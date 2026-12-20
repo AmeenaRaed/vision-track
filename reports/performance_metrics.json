@@ -1,9 +1,9 @@
 {
-    "detection_precision": 0.8803529859978053,
-    "detection_recall": 0.817744058063487,
-    "f1_score": 0.8478943247865035,
-    "average_fps_per_stream": 11.475810165076973,
-    "average_latency_ms": 63.38728560707286,
-    "map50": 0.9030314444934432,
-    "map50_95": 0.6135290829620953
+    "detection_precision": 0.8802568619529887,
+    "detection_recall": 0.8283860024337181,
+    "f1_score": 0.8535340862466526,
+    "average_fps_per_stream": 15.443204469388753,
+    "average_latency_ms": 80.64687267449678,
+    "map50": 0.8864662435528687,
+    "map50_95": 0.530374529941619
 }
